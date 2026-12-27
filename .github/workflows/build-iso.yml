@@ -1,0 +1,34 @@
+name: Build PS2 ISO
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ISO tools
+        run: apk add --no-cache cdrkit || (apt-get update && apt-get install -y genisoimage)
+
+      - name: Build ELF
+        run: |
+          make clean || true
+          make
+
+      - name: Pack ISO
+        run: |
+          mkdir -p iso_root
+          cp SYSTEM.CNF DRONEX.ELF iso_root/
+          genisoimage -o drone-x-ps2.iso -V "DRONEX_PS2" -sysid "PLAYSTATION" -volset "DRONEX" -relaxed-filenames -no-iso-translate -allow-lowercase -J -R iso_root
+
+      - name: Upload ISO artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: drone-x-ps2-iso
+          path: drone-x-ps2.iso
