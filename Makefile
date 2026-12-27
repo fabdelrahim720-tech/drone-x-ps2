@@ -1,6 +1,6 @@
 EE_BIN = DRONEX.ELF
 EE_OBJS = src/main.o src/physics.o src/render_gs.o src/pad_input.o
-EE_LIBS = -lpad -ldma -lgraph -ldraw -lm
+EE_LIBS = -lpad -ldma -lgraph -ldraw -ldebug -lm
 
 all: $(EE_BIN)
 
