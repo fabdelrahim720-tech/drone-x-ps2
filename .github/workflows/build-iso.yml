@@ -11,13 +11,20 @@ jobs:
     container:
       image: ps2dev/ps2dev:latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Install ISO tools
-        run: apk add --no-cache cdrkit || (apt-get update && apt-get install -y genisoimage)
+      - name: Install build & ISO tools
+        run: |
+          export PATH="$PATH:/usr/local/ps2dev/bin:/usr/local/ps2dev/ee/bin:/usr/local/ps2dev/iop/bin:/usr/local/ps2dev/dvp/bin"
+          apk add --no-cache make cdrkit
 
       - name: Build ELF
         run: |
+          export PS2DEV=/usr/local/ps2dev
+          export PS2SDK=$PS2DEV/ps2sdk
+          export GSKIT=$PS2DEV/gskit
+          export PATH="$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin"
           make clean || true
           make
 
