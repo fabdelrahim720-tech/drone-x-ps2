@@ -1,3 +1,4 @@
+#include <tamtypes.h>
 #include <kernel.h>
 #include <debug.h>
 
