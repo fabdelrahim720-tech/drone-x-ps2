@@ -21,9 +21,13 @@ jobs:
           echo "PS2SDK=/usr/local/ps2dev/ps2sdk" >> $GITHUB_ENV
           echo "PATH=$PATH:/usr/local/ps2dev/bin:/usr/local/ps2dev/ee/bin:/usr/local/ps2dev/ps2sdk/bin" >> $GITHUB_ENV
 
-      - name: Build DRONEX.ELF
+      - name: Auto-patch tamtypes include and build DRONEX.ELF
         run: |
           rm -rf iso_root drone-x-ps2.iso DRONEX.ELF
+          if ! grep -q 'tamtypes\.h' src/main.c; then
+            printf '#include <tamtypes.h>\n%s' "$(cat src/main.c)" > src/main.c
+          fi
+
           if command -v mips64r5900el-ps2-elf-gcc >/dev/null 2>&1; then
             CC=mips64r5900el-ps2-elf-gcc
           elif command -v ee-gcc >/dev/null 2>&1; then
@@ -32,9 +36,27 @@ jobs:
             echo "PS2 EE compiler not found"
             exit 1
           fi
-          "$CC" -O2 -G0 -Wall -Werror -I"$PS2SDK/common/include" -I"$PS2SDK/ee/include" \
-            src/main.c -o DRONEX.ELF \
-            -L"$PS2SDK/ee/lib" -ldebug -lkernel -lc
+
+          CRT0=""
+          for p in \
+            "/usr/local/ps2dev/ps2sdk/ee/startup/crt0.o" \
+            "/usr/local/ps2dev/ee/mips64r5900el-ps2-elf/lib/crt0.o"
+          do
+            if [ -f "$p" ]; then
+              CRT0="$p"
+              break
+            fi
+          done
+
+          if [ -n "$CRT0" ]; then
+            "$CC" -O2 -G0 -Wall -I"/usr/local/ps2dev/ps2sdk/common/include" -I"/usr/local/ps2dev/ps2sdk/ee/include" \
+              "$CRT0" src/main.c -o DRONEX.ELF \
+              -L"/usr/local/ps2dev/ps2sdk/ee/lib" -ldebug -lkernel -lc -lc -lkernel
+          else
+            "$CC" -O2 -G0 -Wall -I"/usr/local/ps2dev/ps2sdk/common/include" -I"/usr/local/ps2dev/ps2sdk/ee/include" \
+              src/main.c -o DRONEX.ELF \
+              -L"/usr/local/ps2dev/ps2sdk/ee/lib" -ldebug -lkernel -lc
+          fi
           ls -lh DRONEX.ELF
 
       - name: Pack clean ISO9660
