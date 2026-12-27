@@ -1,4 +1,4 @@
-name: Build PS2 ISO
+name: Build PS2 ISO Test
 
 on:
   workflow_dispatch:
@@ -13,35 +13,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install tools and set PS2 env
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update && apt-get install -y --no-install-recommends make genisoimage
+          echo "PS2DEV=/usr/local/ps2dev" >> $GITHUB_ENV
+          echo "PS2SDK=/usr/local/ps2dev/ps2sdk" >> $GITHUB_ENV
+          echo "PATH=$PATH:/usr/local/ps2dev/bin:/usr/local/ps2dev/ee/bin:/usr/local/ps2dev/ps2sdk/bin" >> $GITHUB_ENV
+
       - name: Build DRONEX.ELF
         run: |
-          make clean || true
-          make -j$(nproc)
-          test -f DRONEX.ELF || test -f build/DRONEX.ELF
-
-      - name: Prepare ISO9660 root
-        run: |
-          rm -rf iso_root drone-x-ps2.iso
-          mkdir -p iso_root
-          if [ -f DRONEX.ELF ]; then
-            cp DRONEX.ELF iso_root/DRONEX.ELF
+          rm -rf iso_root drone-x-ps2.iso DRONEX.ELF
+          if command -v mips64r5900el-ps2-elf-gcc >/dev/null 2>&1; then
+            CC=mips64r5900el-ps2-elf-gcc
+          elif command -v ee-gcc >/dev/null 2>&1; then
+            CC=ee-gcc
           else
-            cp build/DRONEX.ELF iso_root/DRONEX.ELF
+            echo "PS2 EE compiler not found"
+            exit 1
           fi
-          printf 'BOOT2 = cdrom0:\\DRONEX.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n' > iso_root/SYSTEM.CNF
+          "$CC" -O2 -G0 -Wall -Werror -I"$PS2SDK/common/include" -I"$PS2SDK/ee/include" \
+            src/main.c -o DRONEX.ELF \
+            -L"$PS2SDK/ee/lib" -ldebug -lkernel -lc
+          ls -lh DRONEX.ELF
 
       - name: Pack clean ISO9660
         run: |
-          if command -v mkisofs >/dev/null 2>&1; then
-            mkisofs -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
-          elif command -v genisoimage >/dev/null 2>&1; then
-            genisoimage -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
-          elif command -v xorriso >/dev/null 2>&1; then
-            xorriso -as mkisofs -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
-          else
-            echo "No ISO9660 tool found"
-            exit 1
-          fi
+          mkdir -p iso_root
+          cp DRONEX.ELF iso_root/DRONEX.ELF
+          printf 'BOOT2 = cdrom0:\\DRONEX.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n' > iso_root/SYSTEM.CNF
+          genisoimage -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
