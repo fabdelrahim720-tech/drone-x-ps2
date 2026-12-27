@@ -8,31 +8,40 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: ps2dev/ps2dev:latest
+    container: ps2dev/ps2dev:latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build & ISO tools
+      - name: Build DRONEX.ELF
         run: |
-          export PATH="$PATH:/usr/local/ps2dev/bin:/usr/local/ps2dev/ee/bin:/usr/local/ps2dev/iop/bin:/usr/local/ps2dev/dvp/bin"
-          apk add --no-cache make cdrkit
-
-      - name: Build ELF
-        run: |
-          export PS2DEV=/usr/local/ps2dev
-          export PS2SDK=$PS2DEV/ps2sdk
-          export GSKIT=$PS2DEV/gskit
-          export PATH="$PATH:$PS2DEV/bin:$PS2DEV/ee/bin:$PS2DEV/iop/bin:$PS2DEV/dvp/bin"
           make clean || true
-          make
+          make -j$(nproc)
+          test -f DRONEX.ELF || test -f build/DRONEX.ELF
 
-      - name: Pack ISO
+      - name: Prepare ISO9660 root
         run: |
+          rm -rf iso_root drone-x-ps2.iso
           mkdir -p iso_root
-          cp SYSTEM.CNF DRONEX.ELF iso_root/
-          genisoimage -o drone-x-ps2.iso -V "DRONEX_PS2" -sysid "PLAYSTATION" -volset "DRONEX" -relaxed-filenames -no-iso-translate -allow-lowercase -J -R iso_root
+          if [ -f DRONEX.ELF ]; then
+            cp DRONEX.ELF iso_root/DRONEX.ELF
+          else
+            cp build/DRONEX.ELF iso_root/DRONEX.ELF
+          fi
+          printf 'BOOT2 = cdrom0:\\DRONEX.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n' > iso_root/SYSTEM.CNF
+
+      - name: Pack clean ISO9660
+        run: |
+          if command -v mkisofs >/dev/null 2>&1; then
+            mkisofs -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
+          elif command -v genisoimage >/dev/null 2>&1; then
+            genisoimage -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
+          elif command -v xorriso >/dev/null 2>&1; then
+            xorriso -as mkisofs -V "DRONEX_PS2" -sysid "PLAYSTATION" -o drone-x-ps2.iso iso_root
+          else
+            echo "No ISO9660 tool found"
+            exit 1
+          fi
 
       - name: Upload ISO artifact
         uses: actions/upload-artifact@v4
